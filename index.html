@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="build" content="202701010417"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Битва мифов</title></head><body><style>
+<html lang="ru"><head><meta charset="utf-8"><meta name="build" content="202701010441"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Битва мифов</title><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Битва мифов"></head><body><style>
 body { margin: 0; background: #07080d; }
 #load { position: fixed; inset: 0; z-index: 99999; overflow: hidden; background: #07080d; transition: opacity .45s; }
 #load.done { opacity: 0; pointer-events: none; }
@@ -6612,7 +6612,7 @@ function invitePlayer(f) {
 }
 async function checkInvite() {
   // только вне боя и пока игрок ничего не ждёт сам
-  if (!ACC || !FB.apiKey || G || cl || document.hidden || document.querySelector('.invite:not(.freq)')) return;
+  if (!ACC || !FB.apiKey || G || cl || document.hidden || document.querySelector('.invite:not(.freq), .update')) return;
   const v = await db('GET', 'invites/' + ACC.uid).catch(() => null);
   if (!v || v.at === seenInvite || Math.abs(Date.now() - v.at) > 120000 || G || cl) return;
   seenInvite = v.at;
@@ -8832,7 +8832,7 @@ const navBtn = (cls, icon, on) => {
 };
 if (document.body && typeof MutationObserver === 'function') {
   const back = navBtn('back', 'back', () => {
-      const view = document.querySelector('.cardview, .popup:not(.invite)');
+      const view = document.querySelector('.cardview, .popup:not(.invite):not(.update)');
       if (view) view.remove();
       else if (goBack && !(G && G.win !== null)) goBack();
       else home();
@@ -9205,11 +9205,10 @@ if (window.MutationObserver && document.getElementById('bg')) {
   update();
 }
 // Новая версия: номер сборки лежит в самом начале index.html, читаем только первые байты
-const BUILD = '202701010417';
+const BUILD = '202701010441';
 const UPDATE_EVERY = 5 * 60000;
 let updChecked = 0,
-  updNew = '',
-  updLater = '';
+  updNew = '';
 async function remoteBuild() {
   const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-2047' } });
   if (!res.ok) return '';
@@ -9226,22 +9225,20 @@ async function remoteBuild() {
   reader.cancel().catch(() => {});
   return /name="build" content="(\d+)"/.exec(text)?.[1] || '';
 }
-// только вне боя и когда не открыто другое окно
+// уже нажимали «Обновить», а сервер всё ещё отдаёт старый файл: не запираем игрока в окне
+const stale = () => new URLSearchParams(location.search).get('v') === updNew;
+// обязательное обновление: только вне боя и когда не открыто другое окно
 function showUpdate() {
-  if (!updNew || updNew === updLater || G || cl || document.querySelector('.popup, .opening, .cardview')) return;
+  if (!updNew || stale() || G || cl || document.querySelector('.popup, .opening, .cardview')) return;
   const o = document.createElement('div');
   o.className = 'settings popup update';
-  o.innerHTML = '<div class="panel"><h2>Вышла новая версия</h2><p>Обнови игру, чтобы играть с друзьями без ошибок.</p><button class="big primary">Обновить</button><button class="big">Позже</button></div>';
-  const [yes, no] = o.querySelectorAll('button');
+  o.innerHTML = '<div class="panel"><h2>Вышла новая версия</h2><p>Обнови игру, чтобы играть с друзьями без ошибок.</p><button class="big primary">Обновить</button></div>';
+  const yes = o.querySelector('button');
   // новый адрес заставляет браузер скачать игру заново, а не взять старую из памяти
   yes.onclick = () => {
     yes.disabled = true;
     yes.textContent = 'Загружаем…';
     location.replace(location.pathname + '?v=' + updNew);
-  };
-  no.onclick = () => {
-    updLater = updNew;
-    o.remove();
   };
   document.body.appendChild(o);
 }
