@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Битва мифов</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="build" content="202701010404"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Битва мифов</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
 body {
@@ -8095,6 +8095,10 @@ const UI = `
 Ой-ой…|Uh-oh…|Ой-ой…
 Ну держись!|Brace yourself!|Ну тримайся!
 Эмоции|Emotes|Емоції
+Вышла новая версия|New version available|Вийшла нова версія
+Обнови игру, чтобы играть с друзьями без ошибок.|Update the game to play with friends without errors.|Онови гру, щоб грати з друзями без помилок.
+Обновить|Update|Оновити
+Загружаем…|Loading…|Завантажуємо…
 Новые задания и бонус через {0}|New quests and bonus in {0}|Нові завдання та бонус через {0}
 Любимая карта|Favourite card|Улюблена карта
 Боёв с ней|Battles with it|Боїв із нею
@@ -9041,6 +9045,61 @@ if (window.MutationObserver && document.getElementById('bg')) {
   // некоторые телефоны не дают запустить видео без касания
   addEventListener('pointerdown', () => video.paused && update());
   update();
+}
+// Новая версия: номер сборки лежит в самом начале index.html, читаем только первые байты
+const BUILD = '202701010404';
+const UPDATE_EVERY = 5 * 60000;
+let updChecked = 0,
+  updNew = '',
+  updLater = '';
+async function remoteBuild() {
+  const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-2047' } });
+  if (!res.ok) return '';
+  const reader = res.body.getReader(),
+    dec = new TextDecoder();
+  let text = '';
+  // сервер мог прислать файл целиком: перестаём качать, как только увидели номер
+  while (text.length < 4000) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += dec.decode(value, { stream: true });
+    if (/name="build" content="\d+"/.test(text)) break;
+  }
+  reader.cancel().catch(() => {});
+  return /name="build" content="(\d+)"/.exec(text)?.[1] || '';
+}
+// только вне боя и когда не открыто другое окно
+function showUpdate() {
+  if (!updNew || updNew === updLater || G || cl || document.querySelector('.popup, .opening, .cardview')) return;
+  const o = document.createElement('div');
+  o.className = 'settings popup update';
+  o.innerHTML = '<div class="panel"><h2>Вышла новая версия</h2><p>Обнови игру, чтобы играть с друзьями без ошибок.</p><button class="big primary">Обновить</button><button class="big">Позже</button></div>';
+  const [yes, no] = o.querySelectorAll('button');
+  // новый адрес заставляет браузер скачать игру заново, а не взять старую из памяти
+  yes.onclick = () => {
+    yes.disabled = true;
+    yes.textContent = 'Загружаем…';
+    location.replace(location.pathname + '?v=' + updNew);
+  };
+  no.onclick = () => {
+    updLater = updNew;
+    o.remove();
+  };
+  document.body.appendChild(o);
+}
+async function checkUpdate() {
+  if (!/^https?:$/.test(location.protocol) || document.hidden) return;
+  if (!updNew && Date.now() - updChecked > UPDATE_EVERY) {
+    updChecked = Date.now();
+    const v = await remoteBuild().catch(() => '');
+    if (v > BUILD) updNew = v;
+  }
+  showUpdate();
+}
+if (typeof setInterval === 'function') {
+  setTimeout(checkUpdate, 2000);
+  setInterval(checkUpdate, 15000);
+  document.addEventListener('visibilitychange', checkUpdate);
 }
 // Запуск игры
 skin();
